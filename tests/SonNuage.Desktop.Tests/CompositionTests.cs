@@ -30,6 +30,10 @@ public sealed class CompositionTests : IDisposable
         Assert.NotNull(provider.GetRequiredService<PlaybackSettings>());
         Assert.NotNull(provider.GetRequiredService<Localizer>());
         Assert.NotNull(provider.GetRequiredService<DesktopOptions>());
+        // Jam : l'appli relie Spotify elle-même (le web ne le peut pas).
+        var spotify = provider.GetRequiredService<IMusicServiceAuth>();
+        Assert.Same(provider.GetRequiredService<SpotifyLoopbackAuth>(), spotify);
+        Assert.True(spotify.CanConnect(SonNuage.Contracts.Jam.Spotify));
         // Build de développement : pas d'adresse de publication, aucune vérification de mise à jour.
         Assert.Equal(UpdateState.Disabled, provider.GetRequiredService<UpdateService>().State);
     }

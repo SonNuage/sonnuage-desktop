@@ -43,6 +43,10 @@ public sealed class Shell : IDisposable
         _localizer = app.Services.GetRequiredService<Localizer>();
         _updates = app.Services.GetRequiredService<UpdateService>();
         app.MainWindow.RegisterWindowCreatedHandler((_, _) => OnCreated());
+        // Connexion Spotify : partie vers le navigateur puis revenue sans se connecter, l'attente s'arrête vite.
+        var spotify = app.Services.GetRequiredService<SpotifyLoopbackAuth>();
+        app.MainWindow.RegisterFocusOutHandler((_, _) => spotify.LeftApp());
+        app.MainWindow.RegisterFocusInHandler((_, _) => spotify.ReturnedToApp());
         app.MainWindow.RegisterWindowClosingHandler((_, _) => OnClosing());
     }
 

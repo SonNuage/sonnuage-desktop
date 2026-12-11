@@ -327,12 +327,18 @@ public static class UpdateLauncher
     {
         try
         {
-            if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(page.ToString()) { UseShellExecute = true });
-            else Process.Start(OperatingSystem.IsMacOS() ? "open" : "xdg-open", [page.ToString()]);
+            OpenBrowser(page);
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
             Console.Error.WriteLine($"Navigateur introuvable : {ex.Message}");
         }
+    }
+
+    /// <summary>Ouvre l'adresse dans le navigateur par défaut ; lève une exception s'il n'y en a pas.</summary>
+    public static void OpenBrowser(Uri url)
+    {
+        if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(url.ToString()) { UseShellExecute = true });
+        else Process.Start(OperatingSystem.IsMacOS() ? "open" : "xdg-open", [url.ToString()]);
     }
 }
