@@ -27,11 +27,16 @@ public enum InstallKind
     MacArm64,
     MacX64,
     LinuxDeb,
+    /// <summary>Archive installée pour l'utilisateur par son install.sh (dans ~/.local/opt/sonnuage).</summary>
+    LinuxUser,
 }
 
 public sealed record ReleaseAsset(string Name, Uri Url);
 
-/// <summary>Dernière version publiée, lue dans la réponse de GitLab (GET /projects/:id/releases/permalink/latest).</summary>
+/// <summary>
+/// Dernière version publiée : réponse de GitHub (GET /repos/:owner/:repo/releases/latest) ou de GitLab
+/// (GET /projects/:id/releases/permalink/latest, adresse des versions jusqu'à 1.23).
+/// </summary>
 public sealed record ReleaseInfo(Version Version, Uri Page, IReadOnlyList<ReleaseAsset> Assets)
 {
     /// <summary>null si la réponse n'est pas une release au tag vX.Y.Z.</summary>
@@ -42,15 +47,23 @@ public sealed record ReleaseInfo(Version Version, Uri Page, IReadOnlyList<Releas
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
             if (!root.TryGetProperty("tag_name", out var tag) || !TryVersion(tag.GetString()?.TrimStart('v'), out var version)) return null;
-            if (!root.TryGetProperty("_links", out var links) || !links.TryGetProperty("self", out var self)
-                || !Uri.TryCreate(self.GetString(), UriKind.Absolute, out var page)) return null;
+            // Brouillon ou préversion GitHub : jamais proposés.
+            if (Flag(root, "draft") || Flag(root, "prerelease")) return null;
+            var github = root.TryGetProperty("html_url", out var html);
+            var pageText = github ? html.GetString()
+                : root.TryGetProperty("_links", out var links) && links.TryGetProperty("self", out var self) ? self.GetString() : null;
+            if (!Uri.TryCreate(pageText, UriKind.Absolute, out var page)) return null;
+            // GitHub : assets[] { name, browser_download_url } ; GitLab : assets.links[] { name, url }.
+            var items = github
+                ? root.TryGetProperty("assets", out var g) ? g : default
+                : root.TryGetProperty("assets", out var a) && a.TryGetProperty("links", out var l) ? l : default;
             var assets = new List<ReleaseAsset>();
-            if (root.TryGetProperty("assets", out var a) && a.TryGetProperty("links", out var items) && items.ValueKind == JsonValueKind.Array)
+            if (items.ValueKind == JsonValueKind.Array)
             {
                 foreach (var item in items.EnumerateArray())
                 {
                     var name = item.TryGetProperty("name", out var n) ? n.GetString() : null;
-                    var url = item.TryGetProperty("url", out var u) ? u.GetString() : null;
+                    var url = item.TryGetProperty(github ? "browser_download_url" : "url", out var u) ? u.GetString() : null;
                     if (!string.IsNullOrEmpty(name) && Uri.TryCreate(url, UriKind.Absolute, out var uri)) assets.Add(new ReleaseAsset(name, uri));
                 }
             }
@@ -61,6 +74,9 @@ public sealed record ReleaseInfo(Version Version, Uri Page, IReadOnlyList<Releas
             return null;
         }
     }
+
+    private static bool Flag(JsonElement root, string name) =>
+        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.True;
 
     /// <summary>X.Y.Z seulement : une préversion (0.1.0-ci.42, build de CI) ne se compare pas.</summary>
     internal static bool TryVersion(string? text, out Version version)
@@ -84,6 +100,7 @@ public sealed record AvailableUpdate(string Version, Uri Page, ReleaseAsset? Ins
             InstallKind.MacArm64 => "-osx-arm64.dmg",
             InstallKind.MacX64 => "-osx-x64.dmg",
             InstallKind.LinuxDeb => "_amd64.deb",
+            InstallKind.LinuxUser => "-linux-x64.tar.gz",
             _ => null,
         };
         var installer = suffix is null ? null : release.Assets.FirstOrDefault(a => a.Name.EndsWith(suffix, StringComparison.Ordinal));
@@ -107,7 +124,7 @@ public static class Checksums
 }
 
 /// <summary>
-/// Mises à jour de l'appli : dernière release du projet sonnuage-desktop sur GitLab (adresse fixée au build par la
+/// Mises à jour de l'appli : dernière release du projet sonnuage-desktop sur GitHub (adresse fixée au build par la
 /// CI, <c>UpdateFeed</c>), vérifiée au démarrage puis toutes les 6 heures. Installer télécharge le fichier qui
 /// convient (contrôlé par SHA256SUMS) et le lance ; à défaut, la page de la version s'ouvre dans le navigateur.
 /// </summary>
@@ -165,7 +182,7 @@ public sealed class UpdateService(HttpClient http, Uri? feed, string currentVers
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            // Hors ligne, serveur GitLab arrêté ou projet privé : on réessaiera au prochain tour.
+            // Hors ligne, GitHub indisponible ou limite de requêtes atteinte : on réessaiera au prochain tour.
             Set(UpdateState.Failed);
         }
     }
@@ -248,10 +265,18 @@ public static class UpdateLauncher
         if (OperatingSystem.IsMacOS() && program.Contains(".app/Contents/MacOS/", StringComparison.Ordinal))
             return RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? InstallKind.MacArm64 : InstallKind.MacX64;
         // Paquet .deb : installé dans /opt/sonnuage (build/linux/deb.sh).
-        if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64
-            && program.StartsWith("/opt/sonnuage/", StringComparison.Ordinal)) return InstallKind.LinuxDeb;
+        if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        {
+            if (program.StartsWith("/opt/sonnuage/", StringComparison.Ordinal)) return InstallKind.LinuxDeb;
+            // Archive installée par son install.sh (build/linux/install.sh).
+            if (program.StartsWith(LinuxUserDirectory + "/", StringComparison.Ordinal)) return InstallKind.LinuxUser;
+        }
         return InstallKind.Portable;
     }
+
+    /// <summary>Dossier où install.sh installe l'appli pour l'utilisateur.</summary>
+    public static string LinuxUserDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "opt", "sonnuage");
 
     /// <summary>true : l'appli doit s'arrêter, l'installeur la relancera.</summary>
     public static bool Run(InstallKind kind, string file)
@@ -266,6 +291,9 @@ public static class UpdateLauncher
                 // L'image disque s'ouvre dans le Finder : glisser SonNuage dans Applications remplace l'ancienne.
                 Process.Start("open", [file]);
                 return false;
+            case InstallKind.LinuxUser:
+                RunLinuxInstaller(file);
+                return true;
             case InstallKind.LinuxDeb:
                 // Logithèque du bureau (ou gestionnaire de paquets) : elle demande le mot de passe d'administration.
                 Process.Start("xdg-open", [file]);
@@ -273,6 +301,25 @@ public static class UpdateLauncher
             default:
                 throw new InvalidOperationException($"Pas d'installation automatique pour {kind}");
         }
+    }
+
+    /// <summary>
+    /// Archive décompressée à côté du téléchargement, puis son install.sh : il attend la fin de l'appli, remplace ses
+    /// fichiers et la relance (sans mot de passe : tout est dans le dossier de l'utilisateur).
+    /// </summary>
+    private static void RunLinuxInstaller(string archive)
+    {
+        var dir = Path.Combine(Path.GetDirectoryName(archive)!, "extracted");
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        Directory.CreateDirectory(dir);
+        using (var tar = Process.Start("tar", ["-xzf", archive, "-C", dir]))
+        {
+            tar.WaitForExit();
+            if (tar.ExitCode != 0) throw new InvalidOperationException($"Archive illisible : {archive}");
+        }
+        var script = Directory.GetFiles(dir, "install.sh", SearchOption.AllDirectories).SingleOrDefault()
+            ?? throw new InvalidOperationException("install.sh absent de l'archive");
+        Process.Start("sh", [script, "--quiet", "--wait", Environment.ProcessId.ToString(), "--relaunch"]);
     }
 
     /// <summary>Page de la version dans le navigateur par défaut.</summary>

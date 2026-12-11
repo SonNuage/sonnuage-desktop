@@ -3,11 +3,13 @@
 #   win-x64              SonNuage-<version>-win-x64-setup.exe  installeur (NSIS, par utilisateur, sans droits admin)
 #                        SonNuage-<version>-win-x64.zip        SonNuage.exe autonome, sans installation
 #   linux-x64            sonnuage_<version>_amd64.deb          paquet Debian/Ubuntu (dans /opt/sonnuage)
-#                        SonNuage-<version>-linux-x64.tar.gz   exécutable, icône, lanceur .desktop
+#                        SonNuage-<version>-linux-x64.tar.gz   toute distribution : install.sh installe pour
+#                                                              l'utilisateur (dépendances, lanceur, mises à jour)
 #   osx-arm64, osx-x64   SonNuage-<version>-<rid>.dmg          image disque : glisser SonNuage dans Applications
 #                        SonNuage-<version>-<rid>.zip          SonNuage.app seule
 # Publication autonome (runtime .NET inclus) en un seul fichier compressé, à côté du dossier wwwroot.
-# Outils : zip ; makensis et osslsigncode (Windows), dpkg-deb (Linux), xorriso et curl (macOS).
+# Outils : zip ; makensis, osslsigncode et curl (Windows : installeur de WebView2), dpkg-deb (Linux), xorriso et curl
+# (macOS).
 # Signature (Windows, macOS) seulement si la CI fournit les certificats : build/windows/sign.sh, build/macos/sign.sh.
 # UPDATE_FEED : adresse de la dernière release, que l'appli consulte pour ses mises à jour (aucune si vide).
 # Arguments de dotnet publish en plus après le dossier de sortie (par exemple -p:SonNuageRepo=...).
@@ -33,14 +35,18 @@ case "$RID" in
     (cd "$WORK/app" && zip -qr "$OUT/$NAME.zip" .)
     # Version de fichier Windows : quatre nombres (0.1.0-ci.42 → 0.1.0.0).
     NUMERIC="$(echo "$VERSION" | sed -E 's/^([0-9]+\.[0-9]+\.[0-9]+).*/\1/').0"
+    # Programme d'installation de WebView2 (Microsoft, redistribuable, ~2 Mo) : l'installeur le lance s'il manque.
+    curl -fsSL -o "$WORK/MicrosoftEdgeWebview2Setup.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
     makensis -V2 -DVERSION="$VERSION" -DNUMERIC="$NUMERIC" -DSOURCE="$WORK/app" -DOUTFILE="$OUT/$NAME-setup.exe" \
-      "$ROOT/build/windows/installer.nsi"
+      -DWEBVIEW2="$WORK/MicrosoftEdgeWebview2Setup.exe" "$ROOT/build/windows/installer.nsi"
     "$ROOT/build/windows/sign.sh" "$OUT/$NAME-setup.exe"
     ;;
   linux-*)
     mkdir "$WORK/$NAME"
     cp -r "$WORK/app/." "$WORK/$NAME/"
     cp "$ROOT/build/sonnuage.desktop" "$WORK/$NAME/"
+    cp "$ROOT/build/linux/install.sh" "$WORK/$NAME/"
+    chmod 755 "$WORK/$NAME/install.sh"
     tar -C "$WORK" -czf "$OUT/$NAME.tar.gz" "$NAME"
     "$ROOT/build/linux/deb.sh" "$WORK/app" "$VERSION" "$OUT/sonnuage_${VERSION}_amd64.deb"
     ;;

@@ -52,12 +52,12 @@ the window and the installers are tried by hand, on each system.
   appears), in Settings → Desktop app. System entry: value `SonNuage` under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `~/Library/LaunchAgents/org.sonnuage.desktop.plist`,
   `~/.config/autostart/sonnuage.desktop`. The app launched this way receives `--autostart`.
-- **Updates**: the latest GitLab release of this project is read 30 s after startup, then every 6 hours
+- **Updates**: the latest GitHub release of this project is read 30 s after startup, then every 6 hours
   (address set at build time by the CI, `UPDATE_FEED`; no check in development nor for the
   `0.1.0-ci.N` builds). A banner offers the new version: the Windows installer runs silently and restarts
-  the app, the macOS disk image opens in the Finder, the `.deb` in the software center. The file is checked against the
-  release's `SHA256SUMS`. Archive (zip, tar.gz) or failure: the version's page opens in the browser. The
-  GitLab project must be public (at least its releases and its package registry) for the app to reach it.
+  the app, the macOS disk image opens in the Finder, the `.deb` in the software center, the Linux archive installed by its `install.sh` is replaced and relaunched. The file is checked against the
+  release's `SHA256SUMS`. Other archive (zip, tar.gz unpacked by hand) or failure: the version's page opens in the
+  browser.
 - **Data**: `%APPDATA%\SonNuage`, `~/Library/Application Support/SonNuage` or `~/.config/SonNuage`. Settings
   in `settings.json`. The session is in `session.json`, encrypted by DPAPI on Windows, readable by the
   user only on macOS and Linux.
@@ -70,9 +70,9 @@ build/package.sh win-x64 0.1.0 dist
 
 | System | RID | Packages |
 |---|---|---|
-| Windows | `win-x64` | `SonNuage-<version>-win-x64-setup.exe`: NSIS installer for the current user (no administrator rights, in `%LOCALAPPDATA%\Programs\SonNuage`, removable from Settings) · `SonNuage-<version>-win-x64.zip`: standalone `SonNuage.exe`. WebView2 is provided by Windows 10 and 11 |
+| Windows | `win-x64` | `SonNuage-<version>-win-x64-setup.exe`: NSIS installer for the current user (no administrator rights, in `%LOCALAPPDATA%\Programs\SonNuage`, removable from Settings) · `SonNuage-<version>-win-x64.zip`: standalone `SonNuage.exe`. The installer installs WebView2 if missing (Microsoft's setup bundled), creates the Start menu and Desktop shortcuts |
 | macOS | `osx-arm64`, `osx-x64` | `SonNuage-<version>-<rid>.dmg`: disk image, drag SonNuage into Applications · `SonNuage-<version>-<rid>.zip`: `SonNuage.app`. Unsigned without a certificate: first launch by right-click → Open (or System Settings → Privacy → Open Anyway) |
-| Linux | `linux-x64` | `sonnuage_<version>_amd64.deb`: Debian, Ubuntu (in `/opt/sonnuage`, command `sonnuage`) · `SonNuage-<version>-linux-x64.tar.gz`: executable and `.desktop` launcher |
+| Linux | `linux-x64` | `sonnuage_<version>_amd64.deb`: Debian, Ubuntu (in `/opt/sonnuage`, command `sonnuage`) · `SonNuage-<version>-linux-x64.tar.gz`: any distribution, `./install.sh` installs for the user (`~/.local/opt/sonnuage`, launcher, icon, `sonnuage` command), checks WebKitGTK and AppIndicator and offers to install them; automatic updates afterwards (`./install.sh --uninstall` to remove) |
 
 Tools: `zip`, `makensis` and `osslsigncode` (Windows), `dpkg-deb` (Linux), `xorriso` and `curl` (macOS), all on
 Linux: the CI needs neither a Windows machine nor a Mac. The macOS image is an ISO 9660 with Rock Ridge (permissions and

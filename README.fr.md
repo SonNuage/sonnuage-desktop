@@ -52,12 +52,12 @@ la fenêtre et les installeurs s'essaient à la main, sur chaque système.
   apparaît), dans Réglages → Appli de bureau. Entrée du système : valeur `SonNuage` sous
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, `~/Library/LaunchAgents/org.sonnuage.desktop.plist`,
   `~/.config/autostart/sonnuage.desktop`. L'appli lancée ainsi reçoit `--autostart`.
-- **Mises à jour** : la dernière release GitLab de ce projet est lue 30 s après le démarrage puis toutes les 6 heures
+- **Mises à jour** : la dernière release GitHub de ce projet est lue 30 s après le démarrage puis toutes les 6 heures
   (adresse posée au build par la CI, `UPDATE_FEED` ; aucune vérification en développement ni pour les builds
   `0.1.0-ci.N`). Un bandeau propose la nouvelle version : l'installeur Windows s'exécute en silence et relance
-  l'appli, l'image disque macOS s'ouvre dans le Finder, le `.deb` dans la logithèque. Le fichier est contrôlé par le
-  `SHA256SUMS` de la release. Archive (zip, tar.gz) ou échec : la page de la version s'ouvre dans le navigateur. Le
-  projet GitLab doit être public (au moins ses releases et son registre de paquets) pour que l'appli y accède.
+  l'appli, l'image disque macOS s'ouvre dans le Finder, le `.deb` dans la logithèque, l'archive Linux installée par son `install.sh` est remplacée et relancée. Le fichier est contrôlé par le
+  `SHA256SUMS` de la release. Autre archive (zip, tar.gz décompressé à la main) ou échec : la page de la version s'ouvre dans le
+  navigateur.
 - **Données** : `%APPDATA%\SonNuage`, `~/Library/Application Support/SonNuage` ou `~/.config/SonNuage`. Réglages
   dans `settings.json`. La session est dans `session.json`, chiffrée par DPAPI sous Windows, lisible par le seul
   utilisateur sous macOS et Linux.
@@ -70,9 +70,9 @@ build/package.sh win-x64 0.1.0 dist
 
 | Système | RID | Paquets |
 |---|---|---|
-| Windows | `win-x64` | `SonNuage-<version>-win-x64-setup.exe` : installeur NSIS pour l'utilisateur courant (sans droits d'administration, dans `%LOCALAPPDATA%\Programs\SonNuage`, désinstallable depuis les Paramètres) · `SonNuage-<version>-win-x64.zip` : `SonNuage.exe` autonome. WebView2 est fourni par Windows 10 et 11 |
+| Windows | `win-x64` | `SonNuage-<version>-win-x64-setup.exe` : installeur NSIS pour l'utilisateur courant (sans droits d'administration, dans `%LOCALAPPDATA%\Programs\SonNuage`, désinstallable depuis les Paramètres) · `SonNuage-<version>-win-x64.zip` : `SonNuage.exe` autonome. L'installeur installe WebView2 s'il manque (programme de Microsoft joint), crée les raccourcis du menu Démarrer et du Bureau |
 | macOS | `osx-arm64`, `osx-x64` | `SonNuage-<version>-<rid>.dmg` : image disque, glisser SonNuage dans Applications · `SonNuage-<version>-<rid>.zip` : `SonNuage.app`. Non signée sans certificat : premier lancement par clic droit → Ouvrir (ou Réglages Système → Confidentialité → Ouvrir quand même) |
-| Linux | `linux-x64` | `sonnuage_<version>_amd64.deb` : Debian, Ubuntu (dans `/opt/sonnuage`, commande `sonnuage`) · `SonNuage-<version>-linux-x64.tar.gz` : exécutable et lanceur `.desktop` |
+| Linux | `linux-x64` | `sonnuage_<version>_amd64.deb` : Debian, Ubuntu (dans `/opt/sonnuage`, commande `sonnuage`) · `SonNuage-<version>-linux-x64.tar.gz` : toute distribution, `./install.sh` installe pour l'utilisateur (`~/.local/opt/sonnuage`, lanceur, icône, commande `sonnuage`), vérifie WebKitGTK et AppIndicator et propose de les installer ; mises à jour automatiques ensuite (`./install.sh --uninstall` pour retirer) |
 
 Outils : `zip`, `makensis` et `osslsigncode` (Windows), `dpkg-deb` (Linux), `xorriso` et `curl` (macOS), tous sous
 Linux : la CI n'a pas besoin de machine Windows ni de Mac. L'image macOS est une ISO 9660 avec Rock Ridge (droits et
