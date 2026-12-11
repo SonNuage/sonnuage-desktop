@@ -44,6 +44,40 @@ public sealed class UpdatesTests : IDisposable
         Assert.Equal(7, release.Assets.Count);
     }
 
+    // Réponse de GitHub (GET /repos/:owner/:repo/releases/latest), réduite à ce que l'appli lit.
+    private static string GithubRelease(string tag = "v1.4.0", bool prerelease = false) => $$"""
+        {
+          "tag_name": "{{tag}}",
+          "html_url": "https://github.com/SonNuage/sonnuage-desktop/releases/tag/{{tag}}",
+          "draft": false,
+          "prerelease": {{(prerelease ? "true" : "false")}},
+          "assets": [
+            { "name": "SonNuage-1.4.0-win-x64-setup.exe", "browser_download_url": "https://github.com/d/SonNuage-1.4.0-win-x64-setup.exe" },
+            { "name": "SonNuage-1.4.0-linux-x64.tar.gz", "browser_download_url": "https://github.com/d/SonNuage-1.4.0-linux-x64.tar.gz" },
+            { "name": "sonnuage_1.4.0_amd64.deb", "browser_download_url": "https://github.com/d/sonnuage_1.4.0_amd64.deb" },
+            { "name": "SHA256SUMS", "browser_download_url": "https://github.com/d/SHA256SUMS" }
+          ]
+        }
+        """;
+
+    [Fact]
+    public void A_github_release_is_read_and_offers_the_installer_of_each_kind_of_install()
+    {
+        var release = ReleaseInfo.Parse(GithubRelease())!;
+
+        Assert.Equal(new Version(1, 4, 0), release.Version);
+        Assert.Equal("https://github.com/SonNuage/sonnuage-desktop/releases/tag/v1.4.0", release.Page.ToString());
+        Assert.Equal(4, release.Assets.Count);
+        Assert.Equal("https://github.com/d/SonNuage-1.4.0-win-x64-setup.exe",
+            AvailableUpdate.Pick("1.3.0", release, InstallKind.WindowsSetup)!.Installer!.Url.ToString());
+        Assert.Equal("SonNuage-1.4.0-linux-x64.tar.gz", AvailableUpdate.Pick("1.3.0", release, InstallKind.LinuxUser)!.Installer!.Name);
+        Assert.Equal("SHA256SUMS", AvailableUpdate.Pick("1.3.0", release, InstallKind.LinuxDeb)!.Checksums!.Name);
+    }
+
+    [Fact]
+    public void A_github_prerelease_is_never_offered() =>
+        Assert.Null(ReleaseInfo.Parse(GithubRelease(prerelease: true)));
+
     [Theory]
     [InlineData("{}")]
     [InlineData("""{ "tag_name": "nightly" }""")]

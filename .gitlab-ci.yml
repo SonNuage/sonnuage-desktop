@@ -27,9 +27,10 @@ variables:
   GIT_DEPTH: "10"
   FF_USE_FASTZIP: "true"
   ARTIFACT_COMPRESSION_LEVEL: fastest
-  # Dernière release de ce projet : l'appli y cherche ses mises à jour (projet public, ou au moins ses releases et
-  # son registre de paquets). Les builds 0.1.0-ci.N ne se mettent jamais à jour.
-  UPDATE_FEED: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/releases/permalink/latest"
+  # Dernière release publique, sur le miroir GitHub (sa CI y joint les paquets et SHA256SUMS) : l'appli y cherche ses
+  # mises à jour, qu'elle ait été construite ici ou là-bas. Les builds 0.1.0-ci.N ne se mettent jamais à jour.
+  # Les releases GitLab restent : les versions jusqu'à 1.23 y cherchent encore la suivante.
+  UPDATE_FEED: "https://api.github.com/repos/SonNuage/sonnuage-desktop/releases/latest"
 
 workflow:
   rules:
@@ -68,7 +69,7 @@ desktop:
     - *version
     - |
       case "$RID" in
-        win-*) TOOLS="zip nsis osslsigncode" ;;
+        win-*) TOOLS="zip nsis osslsigncode curl ca-certificates" ;;
         osx-*) TOOLS="zip xorriso curl ca-certificates" ;;
         *) TOOLS="zip" ;;
       esac

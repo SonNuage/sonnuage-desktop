@@ -27,6 +27,8 @@ concurrency:
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
+  # Dernière release de ce dépôt : l'appli y cherche ses mises à jour (voir build/package.sh).
+  UPDATE_FEED: https://api.github.com/repos/${{ github.repository }}/releases/latest
 
 jobs:
   test:
@@ -93,6 +95,8 @@ jobs:
           pattern: sonnuage-desktop-*
           path: dist
           merge-multiple: true
+      # Sommes de contrôle : l'appli vérifie le fichier téléchargé avant de l'installer.
+      - run: cd dist && sha256sum * > SHA256SUMS
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "SonNuage bureau ${{ needs.desktop.outputs.version }}" --generate-notes
