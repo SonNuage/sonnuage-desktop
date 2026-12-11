@@ -28,6 +28,13 @@ public static class DesktopComposition
         // Un seul appareil du compte joue (PC, téléphone, onglet…). Les autres le pilotent (voir LinkedPlayer).
         services.AddSingleton<IPlayer>(sp => new LinkedPlayer(
             sp.GetRequiredService<WebPlayer>(), sp.GetRequiredService<WebPlayer>(), sp.GetRequiredService<ServerPlaybackLink>()));
+        // Jam : Spotify se relie depuis l'appli (navigateur du système, retour sur la boucle locale), pas depuis le web.
+        services.AddSingleton(_ => new SpotifyLoopbackAuth(url =>
+        {
+            UpdateLauncher.OpenBrowser(url);
+            return Task.CompletedTask;
+        }));
+        services.AddSingleton<IMusicServiceAuth>(sp => sp.GetRequiredService<SpotifyLoopbackAuth>());
         services.AddSonNuageUi(multiAccount: true);
         return services;
     }
