@@ -59,9 +59,11 @@ Function WebView2Version
 FunctionEnd
 
 ; L'appli tient %APPDATA%\SonNuage\instance.lock ouvert sans partage tant qu'elle tourne (instance unique) :
-; on attend qu'il se libère (20 s), puis on demande de la fermer (en silencieux : abandon).
+; on attend qu'il se libère (20 s), puis on demande de la fermer. En silencieux (mise à jour lancée par l'appli, qui a
+; demandé à s'arrêter), une appli qui traîne encore (fenêtre fermée, processus resté bloqué) est arrêtée, une fois.
 !macro WaitForApp
   StrCpy $R1 0
+  StrCpy $R2 ""
   ${Do}
     ${IfNot} ${FileExists} "$APPDATA\SonNuage\instance.lock"
       ${ExitDo}
@@ -74,9 +76,17 @@ FunctionEnd
     ${EndIf}
     IntOp $R1 $R1 + 1
     ${If} $R1 >= 40
-      MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseApp)" /SD IDCANCEL IDRETRY +2
-      Abort
-      StrCpy $R1 0
+      ${If} ${Silent}
+      ${AndIf} $R2 != "killed"
+        nsExec::Exec 'taskkill /F /IM SonNuage.exe'
+        Pop $R3
+        StrCpy $R2 "killed"
+        StrCpy $R1 0
+      ${Else}
+        MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(CloseApp)" /SD IDCANCEL IDRETRY +2
+        Abort
+        StrCpy $R1 0
+      ${EndIf}
     ${EndIf}
     Sleep 500
   ${Loop}
