@@ -161,9 +161,19 @@ public sealed class Shell : IDisposable
 
     private void Command(Func<IPlayer, Task> command) => _ = _page.DispatchAsync(() => command(_player));
 
+    /// <summary>Délai après lequel une appli qui quitte et tourne encore est arrêtée net.</summary>
+    internal static readonly TimeSpan QuitGrace = TimeSpan.FromSeconds(5);
+
     private void Quit()
     {
         _quitting = true;
+        // Filet : la fenêtre fermée, le processus est déjà resté bloqué (verrou d'instance tenu, installeur de la mise
+        // à jour qui abandonne, nouveau lancement sans réponse). Passé le délai, il s'arrête quoi qu'il arrive.
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(QuitGrace);
+            Environment.Exit(0);
+        });
         _app.MainWindow.Close();
     }
 
